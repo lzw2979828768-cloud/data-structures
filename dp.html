@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动态规划 · 逐格演示</title>
+<style>
+*{box-sizing:border-box}body{background:#eff4f7;color:#18324a;font:16px/1.55 system-ui;margin:3vh auto;padding:0 12px;max-width:900px}
+main{background:white;border-radius:20px;padding:3%;box-shadow:0 10px 40px #17476010}
+nav,footer,.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button,select{font:inherit;cursor:pointer;border:none;border-radius:9px;background:#eaf0f5;color:inherit;padding:9px;flex:auto}
+button:hover{background:#d8e8ff}button.on,#play{background:#1754b5;color:white}button:disabled{opacity:.45}h2{font-size:21px;margin:18px 0 4px}
+small,.bar{color:#567086;font-size:14px}.bar{justify-content:space-between;margin:14px 0 6px}
+table{width:100%;border-spacing:4px;table-layout:fixed;text-align:center}td,th{background:#f1f5f9;border-radius:6px;padding:8px 0;font-variant-numeric:tabular-nums}th{background:#e3ebf3;font-size:14px}td{font-weight:600}
+.ref{background:#c8f3e6;color:#00604a}.now{background:#ffdf99;color:#713600;animation:pop .4s ease-out}@keyframes pop{from{transform:scale(.84)}}
+article{background:#132f4c;color:white;border-radius:12px;padding:14px;margin:12px 0;min-height:106px}strong{display:block;color:#ffde93;font-size:19px}input{width:100%;accent-color:#1754b5}#tip{margin:6px 0}#counter{white-space:nowrap}
+@media(max-width:540px){body{font-size:14px}td,th{font-size:12px;padding:7px 0}table{border-spacing:2px}button,select{padding:8px 5px}strong{font-size:16px}}
+</style>
+<main><nav></nav><h2></h2><div id="tip"></div>
+<div class="bar"><span><b class="ref"> 参考值 </b>　<b class="now"> 当前格 </b></span><span id="counter"></span></div>
+<div id="grid"></div><article aria-live="polite"></article>
+<input type="range" min="0" value="0" aria-label="步骤">
+<footer><button id="reset">重置</button><button id="prev">上一步</button><button id="play">▶ 播放</button><button id="next">下一步</button><button id="end">看结果</button><select aria-label="速度"><option value="3000">慢速</option><option selected value="1650">正常</option><option value="700">快速</option></select></footer></main>
+<script>
+const $=s=>document.querySelector(s), range=n=>Array.from({length:n},(_,i)=>i)
+let frames=[],pos=0,timer,grid
+function setup(title,tip,cols,rows){
+ $('h2').textContent=title;$('#tip').textContent=tip
+ grid=[cols,...rows.map(x=>[x,...Array(cols.length-1).fill('')])]
+}
+function step(title,detail,now=[],refs=[]){
+ frames.push({title,detail,html:'<table>'+grid.map((row,i)=>'<tr>'+row.map((v,j)=>{
+ let tag=i&&j?'td':'th', key=[i-1,j-1].join()
+ let cls=key===now.join()?'now':refs.some(a=>a.join()===key)?'ref':''
+ return '<'+tag+' class="'+cls+'">'+(v===Infinity?'∞':v)+'</'+tag+'>'
+ }).join('')+'</tr>').join('')+'</table>'})
+}
+function fib(){
+ setup('斐波那契数列 · 第 6–17 页','每格等于前两格之和。已算过的值直接查表。',['n',...range(7)],['F(n)'])
+ let a=grid[1];a[1]=0;a[2]=1
+ step('先填 F(0) = 0，F(1) = 1','从左往右，求 F(6)。')
+ for(let i=2;i<=6;i++){
+ a[i+1]=a[i-1]+a[i]
+ step('F('+i+') = '+a[i-1]+' + '+a[i]+' = '+a[i+1],i===6?'得到 F(6) = 8。每个位置只计算一次。':'读取左边两格，相加后写入当前格。',[0,i],[[0,i-2],[0,i-1]])
+ }
+}
+function bag(){
+ const w=[0,2,2,3,3],v=[0,3,4,5,6]
+ setup('0/1 背包 · 第 30–46 页','F(i,x) 表示只用前 i 件、容量为 x 时的最大价值。每件最多选一次。行标括号内为重量、价值。',['i ／ x',...range(7)],['0','1 (2,3)','2 (2,4)','3 (3,5)','4 (3,6)'])
+ const d=range(5).map(()=>Array(7).fill(0))
+ for(let x=0;x<=6;x++)grid[1][x+1]=0
+ for(let i=1;i<=4;i++)grid[i+1][1]=0
+ step('先填第 0 行和第 0 列','没有物品或容量为 0，价值都是 0。每次只读上一行，避免重复拿同一件。')
+ for(let i=1;i<=4;i++)for(let x=1;x<=6;x++){
+ let a=d[i-1][x],r=x-w[i],refs=[[i-1,x]],msg='容量 '+x+' 小于重量 '+w[i]+'，装不下，照抄上方的 '+a+'。'
+ let best=a
+ if(r>=0){
+ let b=d[i-1][r]+v[i];best=Math.max(a,b);refs.push([i-1,r])
+ msg='不拿第 '+i+' 件得 '+a+'。拿它后剩 '+r+' 格容量，得 '+d[i-1][r]+' + '+v[i]+' = '+b+'。取较大值。'
+ }
+ grid[i+1][x+1]=d[i][x]=best
+ step('F('+i+', '+x+') = '+best,msg,[i,x],refs)
+ }
+ let x=6
+ for(let i=4;i>=3;i--){
+ step('回溯 · 选第 '+i+' 件','当前值 '+d[i][x]+' 大于上方的 '+d[i-1][x]+'，说明选了这件。剩余容量 '+x+' − '+w[i]+' = '+(x-w[i])+'。',[i,x],[[i-1,x],[i-1,x-w[i]]]);x-=w[i]
+ }
+ step('最大价值 11 · 选第 3、4 件','总重量 3 + 3 = 6，价值 5 + 6 = 11。',[4,6],[[3,3],[2,0]])
+}
+function edit(){
+ const a=' mild',b=' smile'
+ setup('编辑距离 · 第 60–67 页','把 mild 变成 smile。行表示源串前缀，列表示目标串前缀。删除、插入、替换各用 1 步。',['源／目标','∅','s','sm','smi','smil','smile'],['∅','m','mi','mil','mild'])
+ let d=range(5).map(()=>range(6))
+ for(let i=0;i<=4;i++)grid[i+1][1]=d[i][0]=i
+ for(let j=0;j<=5;j++)grid[1][j+1]=j
+ step('空串 ∅ 是起点','首行依次插入，首列依次删除。每格取上、左、左上三个方案中的最小值。')
+ for(let i=1;i<=4;i++)for(let j=1;j<=5;j++){
+ let u=d[i-1][j],l=d[i][j-1],p=d[i-1][j-1],c=+(a[i]!==b[j])
+ grid[i+1][j+1]=d[i][j]=Math.min(u+1,l+1,p+c)
+ step(a.slice(1,i+1)+' → '+b.slice(1,j+1)+'　最少 '+d[i][j]+' 步','上方删除 '+u+'+1，左侧插入 '+l+'+1，左上'+(c?'替换 ':'匹配 ')+p+'+'+c+'。',[i,j],[[i-1,j],[i,j-1],[i-1,j-1]])
+ }
+ for(let i=4;i>=1;i--)step('回溯 · '+(i===4?'把 d 替换为 e':'保留 '+a[i]),'沿左上方回到上一个前缀。',[i,i+1],[[i-1,i]])
+ step('mild → smild → smile','回溯到首行，补上开头的 s。正向操作为插入 s、替换 d，共 2 步。',[0,1],[[0,0],[4,5]])
+}
+function floyd(){
+ let I=Infinity,d=[[0,3,8,20],[I,0,2,10],[I,I,0,1],[I,I,I,0]]
+ setup('Floyd 全源最短路 · 第 78–82 页','行是起点，列是终点。依次允许经过 1、2、3、4，比较原距离与绕行距离。',['从／到',1,2,3,4],[1,2,3,4])
+ d.forEach((r,i)=>grid[i+1]=[i+1,...r])
+ step('初始矩阵 · 只看直达边','自身距离为 0，∞ 表示暂时无法到达。')
+ for(let k=0;k<4;k++){
+ let n=0
+ for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+ let a=d[i][j],b=d[i][k],c=d[k][j]
+ if(i===k||j===k||b+c===I)continue
+ n++;grid[i+1][j+1]=d[i][j]=Math.min(a,b+c)
+ step([i+1,k+1,j+1].join(' → ')+'　'+b+' + '+c+' = '+(b+c),'原距离 '+a+'，'+(b+c<a?'绕行更短，更新为 '+(b+c):'保留原值')+'。',[i,j],[[i,k],[k,j]])
+ }
+ if(!n)step('允许经过 '+(k+1)+' · 矩阵不变',k===0?'其他点到不了 1，无法借它中转。':'4 没有出边。最终 1 → 2 → 3 → 4 的距离为 3 + 2 + 1 = 6。', [k,k],k===3?[[0,3]]:[])
+ }
+}
+function tsp(){
+ const cities='ABCD',cost=[[0,10,15,20],[15,0,35,25],[20,30,0,30],[25,20,10,0]]
+ const states=['B','C','D','BC','BD','CB','CD','DB','DC','BCD','CBD','DBC','ABCD']
+ setup('旅行商 TSP · 第 87–90 页','从 A 出发，各城访问一次再回 A。F(i,S) 是从 i 走完剩余集合 S 再回 A 的最小费用。',['当前位置','尚未访问','下一站','最小费用'],states.map(s=>s[0]))
+ grid.slice(1).forEach((r,i)=>r[1]=states[i].slice(1).split('').join(',')||'∅')
+ const d={},edge=(i,j)=>cost[cities.indexOf(i)][cities.indexOf(j)]
+ step('从剩余城市最少的情况开始','先算直接回 A，再算剩 1 座、2 座、3 座城市。注意两个方向的费用可以不同。')
+ states.forEach((s,i)=>{
+ let [u,...rest]=s,refs=[],best=Infinity,next
+ let msg=(rest.length?rest:['A']).map(v=>{
+ let key=v+rest.filter(x=>x!==v).join(''),a=edge(u,v),b=v==='A'?0:d[key]
+ if(v!=='A')refs.push([states.indexOf(key),2])
+ if(a+b<best){best=a+b;next=v}
+ return u+'→'+v+' '+a+(v==='A'?'':' + '+b+' = '+(a+b))
+ })
+ d[s]=best;grid[i+1][2]=next;grid[i+1][3]=best
+ step('从 '+u+' 先到 '+next+'，最小费用 '+best,msg.join('　／　'),[i,2],refs)
+ })
+ step('A → B → D → C → A','按下一站依次查表。10 + 25 + 10 + 20 = 65。',[12,2],[[9,2],[8,2],[1,2]])
+}
+function stop(){clearInterval(timer);timer=null;$('#play').textContent='▶ 播放'}
+function show(i){
+ pos=i;let f=frames[i],last=frames.length-1
+ $('#grid').innerHTML=f.html;$('article').innerHTML='<strong>'+f.title+'</strong>'+f.detail
+ $('#counter').textContent=(i+1)+' / '+frames.length;$('input').max=last;$('input').value=i
+ $('#prev').disabled=!i;$('#next').disabled=i===last
+ if(i===last)stop()
+}
+function go(i){stop();show(i)}
+function play(){stop();$('#play').textContent='Ⅱ 暂停';timer=setInterval(()=>show(pos+1),Number($('select').value))}
+$('#play').onclick=()=>{if(timer)return stop();if(pos===frames.length-1)show(0);play()}
+$('select').onchange=()=>{if(timer)play()}
+$('#prev').onclick=()=>go(pos-1);$('#next').onclick=()=>go(pos+1)
+$('#reset').onclick=()=>go(0);$('#end').onclick=()=>go(frames.length-1)
+$('input').oninput=e=>go(+e.target.value)
+;['斐波那契','0/1 背包','编辑距离','Floyd','旅行商'].forEach((label,k)=>{
+ let b=document.createElement('button');b.textContent=label;$('nav').append(b)
+ b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));frames=[];[fib,bag,edit,floyd,tsp][k]();go(0)}
+})
+$('nav button:nth-child(2)').click()
+</script></html>
