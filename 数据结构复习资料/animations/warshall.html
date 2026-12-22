@@ -1,0 +1,125 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Warshall 传递闭包 · 逐步演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#edf3f8;color:#172f4a;font:16px/1.6 'Segoe UI','Microsoft YaHei',sans-serif;max-width:1240px;padding:3vh 24px}header,footer,.bar,.bar>div{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:clamp(23px,3vw,32px);margin:0;letter-spacing:-.6px}header{margin:0 2px 16px}header small{font-weight:600;color:#45627d}main{background:white;border-radius:20px;box-shadow:0 12px 36px #2443680c;padding:22px}section{display:grid;grid-template-columns:1fr 1fr;gap:20px}section>div{min-width:0}
+h2{margin:0 0 10px;color:#45627d;font-size:14px;letter-spacing:1px;font-weight:600}
+#stage{min-height:356px;display:flex;flex-direction:column;justify-content:center;gap:10px;background:#f6f9fc;padding:14px;border-radius:12px}#stage>svg{display:block;margin:0 auto;max-height:250px;width:100%}
+#tip{font-size:18px;font-weight:600;margin:16px 0;padding:12px 16px;border-left:4px solid #e49224;min-height:64px;display:flex;align-items:center;background:#fff8e9;border-radius:0 9px 9px 0}
+#code{max-height:clamp(350px,52vh,600px);overflow:auto;background:#112b44;color:#e7f2ff;border-radius:12px;padding:14px 0;counter-reset:c;font:14px/1.75 Consolas,monospace;scrollbar-color:#67829d #112b44}
+#code div{white-space:pre;min-width:100%;width:max-content;padding:0 12px 0 0;border-left:4px solid transparent;counter-increment:c}#code div:before{content:counter(c);color:#87a3bf;display:inline-block;width:28px;margin-right:12px;text-align:right}#code div.on{background:#214e76;color:#ffe1a6;border-color:#ffc268;font-weight:700}
+#call{font:14px/1.5 Consolas,monospace;overflow-wrap:anywhere;margin:10px 0 0;color:#325270}#chain{font:14px/1.7 Consolas,monospace;color:#45627d;overflow-wrap:anywhere;margin-top:9px}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.row label{font-size:14px;min-width:74px;color:#4b657e}
+.row b,td,th{background:#e1ebf5;min-width:32px;padding:6px;text-align:center;border-radius:5px;font-variant-numeric:tabular-nums;font-weight:600}.row b{font-size:16px;overflow-wrap:anywhere}.row:last-child:not(:first-child) b,.ref{background:#cef1e6;color:#00624e}
+.hot,.row b.hot{background:#ffdf96;color:#693800;animation:in .32s ease-out}.row:has(b.hot) label{font-weight:700;color:#814700}.row b.empty{color:#748799;background:transparent;border:1px dashed #aabcce}
+table{border-spacing:4px;table-layout:fixed;width:100%;font-size:16px}th,td{padding:6px 0;min-width:0}th{color:#315370;background:#dae5f0;font-size:14px}td{background:#e9eff6}.chess{max-width:268px;margin:auto;font-size:23px}.chess td{height:52px}
+button,select{cursor:pointer;border:0;background:#eaf0f6;color:#17334e;padding:10px 18px;border-radius:9px;line-height:1.5;font-family:inherit;font-size:15px;font-weight:600}
+button:hover,select:hover{background:#dbe9f8}button:disabled{opacity:.45;cursor:default}#play{background:#1857bb;color:white;min-width:102px}
+button:focus-visible,select:focus-visible{outline:3px solid #efb54c}input{flex:1;accent-color:#1857bb;min-width:0;cursor:pointer}
+.bar{font-size:14px;font-weight:600;color:#425e7b;margin:0 0 16px;font-variant-numeric:tabular-nums}footer{justify-content:center;flex-wrap:wrap}footer label{font-size:14px;color:#556d83}footer select{margin-left:8px}svg text{font-family:'Segoe UI',sans-serif;font-weight:bold;text-anchor:middle;dominant-baseline:central}
+@keyframes in{from{transform:translateY(-4px);opacity:.55}}
+@media(max-width:860px){body{padding:14px 10px}main{padding:12px}section{grid-template-columns:1fr;gap:12px}#stage{min-height:186px;padding:9px;gap:6px}header small{font-size:12px}#code{max-height:205px;font-size:12px}h2{margin-bottom:4px}#tip{font-size:15px;min-height:55px;margin:9px 0;padding:8px}.row b{min-width:24px;font-size:14px;padding:4px}.row{gap:4px}.row label{min-width:56px;font-size:13px}footer{gap:5px}button,select{padding:9px;font-size:14px}#play{min-width:72px}footer label{font-size:0}footer select{margin:0}table{border-spacing:2px;font-size:13px}th{font-size:12px}.bar{margin-bottom:10px}#call,#chain{font-size:12px}.chess td{height:36px}#stage>svg{max-height:190px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><header><h1>Warshall 传递闭包</h1><small>数据结构与算法</small></header>
+<main><section><div><h2>执行过程</h2><div id="stage"></div><div id="chain"></div></div><div><h2>Python 代码</h2><div id="code"></div><div id="call"></div></div></section>
+<div id="tip" aria-live="polite"></div>
+<div class="bar"><span id="count"></span><input type="range" aria-label="步骤" min="0" value="0" id="seek"><output id="pct"></output></div>
+<footer><button id="reset">重置</button><button id="before">上一步</button><button id="play">播放</button><button id="after">下一步</button><label>速度<select id="speed" aria-label="速度"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></footer></main>
+<script>
+const D={"title": "Warshall 传递闭包", "key": "warshall", "call": "warshall(R4)", "idx": 24, "code": ["def warshall(adj):", "    r = [row.copy() for row in adj]", "    n = len(r)", "    for k in range(n):", "        for i in range(n):", "            for j in range(n):", "                via = r[i][k] and r[k][j]", "                if not r[i][j] and via:", "                    r[i][j] = 1", "    return r"], "frames": [{"line": 7, "msg": "经 a 检查 b → b，两段分别是 0 与 1。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [1, 1], "refs": [[1, 0], [0, 1]]}, {"line": 7, "msg": "经 a 检查 b → c，两段分别是 0 与 0。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [1, 2], "refs": [[1, 0], [0, 2]]}, {"line": 7, "msg": "经 a 检查 c → b，两段分别是 0 与 1。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [2, 1], "refs": [[2, 0], [0, 1]]}, {"line": 7, "msg": "经 a 检查 c → c，两段分别是 0 与 0。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [2, 2], "refs": [[2, 0], [0, 2]]}, {"line": 7, "msg": "经 a 检查 c → d，两段分别是 0 与 0。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [2, 3], "refs": [[2, 0], [0, 3]]}, {"line": 7, "msg": "经 a 检查 d → b，两段分别是 1 与 1。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 0, 1, 0]], "cell": [3, 1], "refs": [[3, 0], [0, 1]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [3, 1], "refs": [[3, 0], [0, 1]]}, {"line": 7, "msg": "经 a 检查 d → d，两段分别是 1 与 0。", "rows": {"中转点": ["a"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [3, 3], "refs": [[3, 0], [0, 3]]}, {"line": 7, "msg": "经 b 检查 a → a，两段分别是 1 与 0。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [0, 0], "refs": [[0, 1], [1, 0]]}, {"line": 7, "msg": "经 b 检查 a → c，两段分别是 1 与 0。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [0, 2], "refs": [[0, 1], [1, 2]]}, {"line": 7, "msg": "经 b 检查 a → d，两段分别是 1 与 1。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [0, 3], "refs": [[0, 1], [1, 3]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [0, 3], "refs": [[0, 1], [1, 3]]}, {"line": 7, "msg": "经 b 检查 c → a，两段分别是 0 与 0。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [2, 0], "refs": [[2, 1], [1, 0]]}, {"line": 7, "msg": "经 b 检查 c → c，两段分别是 0 与 0。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [2, 2], "refs": [[2, 1], [1, 2]]}, {"line": 7, "msg": "经 b 检查 c → d，两段分别是 0 与 1。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [2, 3], "refs": [[2, 1], [1, 3]]}, {"line": 7, "msg": "经 b 检查 d → d，两段分别是 1 与 1。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 0]], "cell": [3, 3], "refs": [[3, 1], [1, 3]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["b"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [3, 3], "refs": [[3, 1], [1, 3]]}, {"line": 7, "msg": "经 c 检查 a → a，两段分别是 0 与 0。", "rows": {"中转点": ["c"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [0, 0], "refs": [[0, 2], [2, 0]]}, {"line": 7, "msg": "经 c 检查 b → a，两段分别是 0 与 0。", "rows": {"中转点": ["c"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 0], "refs": [[1, 2], [2, 0]]}, {"line": 7, "msg": "经 c 检查 b → b，两段分别是 0 与 0。", "rows": {"中转点": ["c"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 1], "refs": [[1, 2], [2, 1]]}, {"line": 7, "msg": "经 d 检查 a → a，两段分别是 1 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[0, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [0, 0], "refs": [[0, 3], [3, 0]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [0, 0], "refs": [[0, 3], [3, 0]]}, {"line": 7, "msg": "经 d 检查 a → c，两段分别是 1 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [0, 2], "refs": [[0, 3], [3, 2]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [0, 2], "refs": [[0, 3], [3, 2]]}, {"line": 7, "msg": "经 d 检查 b → a，两段分别是 1 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [0, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 0], "refs": [[1, 3], [3, 0]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 0], "refs": [[1, 3], [3, 0]]}, {"line": 7, "msg": "经 d 检查 b → b，两段分别是 1 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 0, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 1], "refs": [[1, 3], [3, 1]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 1], "refs": [[1, 3], [3, 1]]}, {"line": 7, "msg": "经 d 检查 b → c，两段分别是 1 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 0, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 2], "refs": [[1, 3], [3, 2]]}, {"line": 9, "msg": "两段都通，当前格改为 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [1, 2], "refs": [[1, 3], [3, 2]]}, {"line": 7, "msg": "经 d 检查 c → a，两段分别是 0 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [2, 0], "refs": [[2, 3], [3, 0]]}, {"line": 7, "msg": "经 d 检查 c → b，两段分别是 0 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [2, 1], "refs": [[2, 3], [3, 1]]}, {"line": 7, "msg": "经 d 检查 c → c，两段分别是 0 与 1。", "rows": {"中转点": ["d"]}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1]], "cell": [2, 2], "refs": [[2, 3], [3, 2]]}, {"line": 10, "msg": "闭包完成。c 无法沿任何非空路径回到自身。", "rows": {}, "chain": [], "grid": [[1, 1, 1, 1], [1, 1, 1, 1], [0, 0, 0, 0], [1, 1, 1, 1]]}], "graph": []};
+const $=id=>document.getElementById(id),F=D.frames,N=F.length,K=D.key;
+let at=0,timer=null;
+$('seek').max=N-1
+for(const line of D.code){let d=document.createElement('div');d.textContent=line||' ';$('code').append(d)}
+$('call').textContent=D.call
+function svg(w,h,body){return '<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="'+D.title+'">'+body+'</svg>'}
+function line(x,y,a,b,color='#abc0d2',w=2){return '<line x1="'+x+'" y1="'+y+'" x2="'+a+'" y2="'+b+'" stroke="'+color+'" stroke-width="'+w+'" stroke-linecap="round"/>'}
+function label(x,y,t,c='#17324e',s=18){return '<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+s+'">'+t+'</text>'}
+function graph(f){
+ let directed=K==='dijkstra', tree=K==='dfs'||K==='bfs'
+ let pos=tree?{1:[220,22],2:[125,86],3:[315,86],4:[52,151],5:[162,151],6:[278,151],7:[388,151],8:[220,222]}:
+ directed?{1:[85,27],2:[355,27],3:[85,127],4:[355,127],5:[85,227],6:[355,227]}:
+ {a:[85,27],b:[355,27],c:[85,127],d:[355,127],e:[85,227],f:[355,227]}
+ let edges=Array.isArray(f.net)?f.net:Object.entries(f.net).filter(([k,v])=>v!==null).map(([k,v])=>[v,k])
+ let seen=Array.isArray(f.net)?edges.flat().map(String):Object.keys(f.net)
+ let h='',tags=''
+ for(let [u,v,w] of D.graph){
+ let [x,y]=pos[u],[a,b]=pos[v],hit=edges.some(([i,j])=>i==u&&j==v||!directed&&i==v&&j==u)
+ let on=f.edge&&f.edge[0]==u&&f.edge[1]==v,color=on?'#da8109':hit?'#008573':'#a2b7cc',t=x!=a&&y!=b?.32:.5
+ h+=line(x,y,a,b,color,on||hit?5:2)
+ if(directed){
+ let ang=Math.atan2(b-y,a-x),dx=Math.cos(ang),dy=Math.sin(ang)
+ for(let z of [-1,1])h+=line(a-21*dx,b-21*dy,a-31*dx+z*5*dy,b-31*dy-z*5*dx,color,3)
+ }
+ if(w!==''){let l=x+(a-x)*t,m=y+(b-y)*t;tags+='<circle cx="'+l+'" cy="'+m+'" r="12" fill="#f6f9fc"/>'+label(l,m,w,hit?'#006957':'#425e7a',16)}
+ }
+ for(let [v,[x,y]] of Object.entries(pos)){
+ let fill=f.focus==v?'#ffcf77':seen.includes(v)?'#007b6a':'#dee9f4'
+ tags+='<circle cx="'+x+'" cy="'+y+'" r="18" fill="'+fill+'"/>'+label(x,y,v,fill==='#007b6a'?'white':'#153552')
+ }
+ return svg(440,252,h+tags)
+}
+function special(f){
+ if(f.net)return graph(f)
+ if(f.rods){
+ let pegs={A:[3,2,1],B:[],C:[]},s=''
+ for(let [n,a,b] of f.rods){pegs[a].pop();pegs[b].push(n)}
+ Object.keys(pegs).forEach((k,i)=>{let x=75+150*i;s+=line(x,32,x,153,'#98afc5',7)+line(x-66,153,x+66,153,'#98afc5',6)+label(x,179,k)
+ pegs[k].forEach((n,j)=>{let w=26+29*n,y=121-j*32;s+='<rect x="'+(x-w/2)+'" y="'+y+'" width="'+w+'" height="29" rx="7" fill="'+['','#d3810e','#1857bb','#008573'][n]+'"/>'+label(x,y+14,n,'white')})})
+ return svg(450,200,s)}
+ if(f.curve){
+ let s='',pt=p=>[20+400*p[0],174-400*p[1]]
+ if(f.guide)f.guide.slice(1).forEach((q,i)=>s+=line(...pt(f.guide[i]),...pt(q),'#dfa038',3))
+ for(let [a,b] of f.curve)s+=line(...pt(a),...pt(b),'#087e79',4)
+ return svg(440,200,s)}
+ if(f.chess){
+ let s='<table class="chess">'
+ for(let i=0;i<4;i++){s+='<tr>';for(let j=0;j<4;j++){
+ let bad=f.bad&&f.bad[0]===i&&f.bad[1]===j,q=f.chess[i]===j
+ s+='<td style="background:'+(bad?'#ffe4b4':q?'#9be5cd':(i+j)%2?'#cfddeb':'#eaf0f5')+'">'+(bad?'×':q?'Q':'')+'</td>'}s+='</tr>'}return s+'</table>'}
+ if(f.grid){
+ let a=f.grid, labs=K==='edit'?['εGOD','εDOG']:K==='knapsack'?[[],[]]:['abcd','abcd']
+ let s='<table><tr><th>'+(K==='edit'?'X/Y':K==='knapsack'?'i/j':'→')+'</th>'+a[0].map((_,j)=>'<th>'+(labs[1][j]??j)+'</th>').join('')+'</tr>'
+ for(let i=0;i<a.length;i++){s+='<tr><th>'+(labs[0][i]??i)+'</th>'
+ a[i].forEach((v,j)=>{let c=String(f.cell)===[i,j].toString()?'hot':f.refs?.some(([u,w])=>u===i&&w===j)?'ref':''
+ let pending=['edit','knapsack'].includes(K)&&f.cell&&!f.msg.includes('回溯')&&i*j>0&&(i>f.cell[0]||i===f.cell[0]&&j>f.cell[1])
+ s+='<td class="'+c+'">'+(pending?'·':v)+'</td>'});s+='</tr>'}
+ return s+'</table><small>橙色为当前格，绿色为参考格。</small>'}
+ return ''
+}
+function draw(n){
+ at=Math.min(N-1,Math.max(0,n));let f=F[at],h=special(f)
+ Object.entries(f.rows).forEach(([k,row],r)=>{
+ h+='<div class="row"><label>'+k+'</label>'
+ if(!row.length)h+='<b class="empty">空</b>'
+ row.forEach((x,i)=>{let hot=r===0&&[f.hot].flat().includes(i);
+ if(K==='quick'&&f.rows['当前输入']&&f.rows['等于']){
+ let group=f.msg.includes('小于')?'小于':f.msg.includes('大于')?'大于':'等于'
+ hot=(k===group&&i===row.length-1)||(r===0&&i===f.rows['等于'].length+f.rows['小于'].length+f.rows['大于'].length-1)
+ }
+ h+='<b class="'+(x===null?'empty':hot?'hot':'')+'">'+(x??'·')+'</b>'});h+='</div>'
+ })
+ $('stage').innerHTML=h
+ $('chain').textContent=f.chain.length?'调用栈　'+f.chain.join(' → '):''
+ $('tip').textContent=f.msg
+ $('count').textContent='第 '+(at+1)+' / '+N+' 步'
+ $('seek').value=at;$('pct').textContent=Math.round(100*at/(N-1))+'%'
+ $('before').disabled=!at;$('after').disabled=at===N-1
+ let code=$('code'),el=code.children[f.line-1];code.querySelector('.on')?.classList.remove('on');el.classList.add('on')
+ code.scrollLeft=Math.max(0, (el.textContent.match(/^ */)[0].length*7+125)-code.clientWidth)
+ let y=el.getBoundingClientRect().top-code.getBoundingClientRect().top
+ if(y<5||y>code.clientHeight-32)code.scrollTop+=y-code.clientHeight/2
+ if(!at && el.offsetTop<code.clientHeight)code.scrollTop=0
+ if(at===N-1)stop()
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent=at===N-1?'重播':'播放'}
+function start(){if(at===N-1)draw(0);timer=setInterval(()=>draw(at+1),1450/Number($('speed').value));$('play').textContent='暂停'}
+function move(n){stop();draw(n);stop()}
+$('reset').onclick=()=>move(0);$('before').onclick=()=>move(at-1);$('after').onclick=()=>move(at+1);$('play').onclick=()=>timer?stop():start()
+$('speed').onchange=()=>{if(timer){stop();start()}}
+$('seek').oninput=e=>move(+e.target.value)
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('select,input')||e.ctrlKey||e.metaKey)return
+ if(e.key==='ArrowLeft')move(at-1);else if(e.key==='ArrowRight')move(at+1);else if(e.code==='Space')$('play').click();else return
+ e.preventDefault()
+})
+draw(0)
+</script></body></html>
