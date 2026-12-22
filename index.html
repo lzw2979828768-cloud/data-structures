@@ -1,0 +1,91 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图算法 · 逐步演示</title>
+<style>
+body{background:#eef3f8;color:#172c46;font:16px/1.6 system-ui;margin:4vh auto;padding:0 12px;max-width:800px}
+main{background:white;border-radius:22px;padding:4%;box-shadow:0 12px 40px #23446512}
+button{font:inherit;font-weight:600;color:inherit;background:#edf2f7;border:none;border-radius:10px;padding:9px 2%;cursor:pointer}
+button:disabled{opacity:.4}nav,footer{display:flex;gap:6px}button{flex:1}
+.active,#play{background:#1857bb;color:white}
+svg{width:100%;max-height:43vh;background:#f8fafc;border-radius:16px}
+text{text-anchor:middle;dominant-baseline:central;font-weight:700;font-size:19px}
+section{border-left:4px solid #e08713;padding-left:14px;margin:16px 0;min-height:85px}
+small{color:#536983}strong{display:block;font-size:18px}
+progress{width:100%;accent-color:#1857bb}
+.flash{animation:pulse .65s ease-out}@keyframes pulse{from{stroke-width:14}}
+@media(max-width:480px){button{font-size:14px}section{min-height:124px}}
+</style>
+<main><nav><button>Prim</button><button>Dijkstra</button><button>Kruskal</button></nav>
+<p id="rule"></p><svg viewBox="0 0 560 310"></svg>
+<small>🟠 本步考察　🟢 已选定　🔴 舍弃</small>
+<section aria-live="polite"><small id="count"></small><strong id="why"></strong><div id="state"></div></section>
+<progress></progress>
+<footer><button id="reset">重置</button><button id="prev">上一步</button><button id="play">▶ 播放</button><button id="next">下一步</button></footer></main>
+<script>
+const points={A:[55,145],B:[230,42],C:[230,247],D:[435,65],E:[505,244]}
+const weights={AB:3,AC:4,BC:2,BD:6,CD:5,CE:7,DE:1}
+const rules=['最小生成树 · 每次选连接树内和树外的最轻边。','单源最短路 · 每次确定距 A 最近的未确定点，再更新邻点距离。边权须非负。','最小生成树 · 全部边按权重从小到大检查，成环就跳过。']
+// 每帧记录已确定点、已选边、本步考察边、原因和暂定距离
+const frames=[
+[
+['A','','','从 A 开始，比较 AB(3) 和 AC(4)。'],
+['AB','AB','AB','3 < 4，选 AB，加入 B。'],
+['ABC','AB BC','BC','BC(2) 比 AC(4)、BD(6) 更轻，加入 C。'],
+['ABCD','AB BC CD','CD','CD(5) 最轻。AC 两端都已入树，不能选。'],
+['ABCDE','AB BC CD DE','DE','DE(1) 比 CE(7) 更轻，加入 E，生成树完成。']
+],[
+['','','','从 A 出发，其他点的距离暂为 ∞。','0 ∞ ∞ ∞ ∞'],
+['A','','AB AC','确定 A，直达 B 为 3，直达 C 为 4。','0 3 4 ∞ ∞'],
+['AB','AB','BC BD','确定 B。到 C 绕路为 3 + 2 = 5，保留 4。到 D 为 3 + 6 = 9。','0 3 4 9 ∞'],
+['ABC','AB AC','CD CE','确定 C。到 D 也是 4 + 5 = 9，保留原路。到 E 为 4 + 7 = 11。','0 3 4 9 11'],
+['ABCD','AB AC BD','DE','确定 D。经 D 到 E 为 9 + 1 = 10，比 11 短。','0 3 4 9 10'],
+['ABCDE','AB AC BD DE','','确定 E。A → B → D → E 是一条最短路，长度为 10。','0 3 4 9 10']
+],[
+['','','','排序后依次检查 DE、BC、AB、AC、CD、BD、CE。'],
+['DE','DE','DE','全图最轻的是 DE(1)，连接 D 和 E。'],
+['BCDE','DE BC','BC','选 BC(2)，形成 BC 和 DE 两个连通块，A 仍独立。'],
+['ABCDE','DE BC AB','AB','选 AB(3)，A 并入 BC。'],
+['ABCDE','DE BC AB','AC','跳过 AC(4)，否则形成 A → B → C → A 环。'],
+['ABCDE','DE BC AB CD','CD','选 CD(5)，连接 ABC 和 DE。已选 4 条边，结束。']
+]]
+const $=s=>document.querySelector(s), tabs=[...document.querySelectorAll('nav button')]
+let mode=0,i=0,timer
+function render(){
+ const list=frames[mode], [seen,edges,focus,msg,dist]=list[i], chosen=edges.split(' ').filter(Boolean)
+ tabs.forEach((b,k)=>b.classList.toggle('active',k===mode))
+ $('#rule').textContent=rules[mode]
+ let html=''
+ for(const [key,w] of Object.entries(weights)){
+ const [x,y]=points[key[0]], [a,b]=points[key[1]],hot=focus.includes(key)
+ const c=hot?(mode===2&&i===4?'#dc3545':'#df7900'):chosen.includes(key)?'#00846d':'#b7c6d8'
+ html+='<line x1="'+x+'" y1="'+y+'" x2="'+a+'" y2="'+b+'" stroke="'+c+'" stroke-width="'+(hot||chosen.includes(key)?6:3)+'" class="'+(hot?'flash':'')+'"/>'+
+ '<g transform="translate('+(x+a)/2+' '+(y+b)/2+')"><circle r="15" fill="white" stroke="'+c+'"/><text fill="#243953">'+w+'</text></g>'
+ }
+ Object.entries(points).forEach(([v,[x,y]],j)=>{
+ const on=seen.includes(v)
+ html+='<g transform="translate('+x+' '+y+')"><circle r="23" fill="'+(on?'#00846d':'white')+'" stroke="'+(on?'#00846d':'#94aac4')+'" stroke-width="3"/><text fill="'+(on?'white':'#172c46')+'">'+v+'</text>'+(dist?'<text y="43" fill="#1857bb">'+dist.split(' ')[j]+'</text>':'')+'</g>'
+ })
+ $('svg').innerHTML=html
+ $('#count').textContent='步骤 '+i+' / '+(list.length-1)
+ $('#why').textContent=msg
+ $('#state').textContent=dist?'距 A 的距离　'+dist.split(' ').map((d,k)=>'ABCDE'[k]+'='+d).join('　'):'已选边　'+(chosen.join('、')||'无')+'　总权重 '+chosen.reduce((s,e)=>s+weights[e],0)
+ $('progress').value=i/(list.length-1)
+ $('#prev').disabled=!i
+ $('#next').disabled=i===list.length-1
+ if($('#next').disabled)stop()
+}
+function stop(){clearInterval(timer);timer=null;$('#play').textContent='▶ 播放'}
+function go(n){stop();i=n;render()}
+tabs.forEach((b,k)=>b.onclick=()=>{mode=k;go(0)})
+$('#prev').onclick=()=>go(i-1)
+$('#next').onclick=()=>go(i+1)
+$('#reset').onclick=()=>go(0)
+$('#play').onclick=()=>{
+ if(timer)return stop()
+ if($('#next').disabled)go(0)
+ $('#play').textContent='Ⅱ 暂停'
+ timer=setInterval(()=>{i++;render()},2800)
+ i++;render()
+}
+render()
+</script></html>
